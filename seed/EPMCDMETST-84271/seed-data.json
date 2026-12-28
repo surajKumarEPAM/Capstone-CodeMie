@@ -1,0 +1,40 @@
+{
+  "accounts": [
+    { "id": "demo-checking", "ownerId": "demo-user", "balance": 500 },
+    { "id": "demo-savings", "ownerId": "demo-user", "balance": 100 },
+    { "id": "demo-holiday", "ownerId": "demo-user", "balance": 50 }
+  ],
+  "session": { "userId": "demo-user" },
+  "cases": [
+    {
+      "name": "new transfer succeeds",
+      "request": { "requestId": "demo-req-001", "sourceAccountId": "demo-checking", "destinationAccountId": "demo-savings", "amount": 40 },
+      "expected": "success"
+    },
+    {
+      "name": "identical replay returns the original record",
+      "request": { "requestId": "demo-req-001", "sourceAccountId": "demo-checking", "destinationAccountId": "demo-savings", "amount": 40 },
+      "expected": "success"
+    },
+    {
+      "name": "reused ID with another source is refused",
+      "request": { "requestId": "demo-req-001", "sourceAccountId": "demo-holiday", "destinationAccountId": "demo-savings", "amount": 40 },
+      "expected": "Request ID already used"
+    },
+    {
+      "name": "reused ID with another destination is refused",
+      "request": { "requestId": "demo-req-001", "sourceAccountId": "demo-checking", "destinationAccountId": "demo-holiday", "amount": 40 },
+      "expected": "Request ID already used"
+    },
+    {
+      "name": "reused ID with another amount is refused",
+      "request": { "requestId": "demo-req-001", "sourceAccountId": "demo-checking", "destinationAccountId": "demo-savings", "amount": 41 },
+      "expected": "Request ID already used"
+    },
+    {
+      "name": "missing request ID is refused",
+      "request": { "sourceAccountId": "demo-checking", "destinationAccountId": "demo-savings", "amount": 40 },
+      "expected": "Request ID is required"
+    }
+  ]
+}
