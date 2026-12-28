@@ -176,3 +176,118 @@ describe('transfer service', () => {
     }
   });
 });
+
+describe('daily limit', () => {
+  let service;
+  let clock;
+
+  beforeEach(() => {
+    clock = new Date('2026-03-10T12:00:00.000Z');
+    service = createTransferService(
+      [
+        { id: 'checking', ownerId: 'alice', balance: 30000 },
+        { id: 'savings', ownerId: 'alice', balance: 30000 },
+        { id: 'holiday', ownerId: 'alice', balance: 30000 },
+        { id: 'bob-checking', ownerId: 'bob', balance: 30000 },
+        { id: 'bob-savings', ownerId: 'bob', balance: 30000 },
+      ],
+      { now: () => clock },
+    );
+  });
+
+  const send = (amount, sourceAccountId = 'checking', destinationAccountId = 'savings') =>
+    service.transfer(alice, { sourceAccountId, destinationAccountId, amount });
+
+  function assertOverLimit(amount, sourceAccountId = 'checking', destinationAccountId = 'savings') {
+    const snapshot = () => ({
+      source: service.getBalance(alice, sourceAccountId),
+      destination: service.getBalance(alice, destinationAccountId),
+      records: service.listTransactions(alice),
+    });
+    const before = snapshot();
+
+    assert.throws(() => send(amount, sourceAccountId, destinationAccountId), {
+      name: 'TransferError',
+      code: 'DAILY_LIMIT_EXCEEDED',
+      message: 'Daily transfer limit exceeded',
+    });
+    assert.deepEqual(snapshot(), before);
+  }
+
+  it('stamps the record with the supplied clock', () => {
+    assert.equal(send(1).timestamp, '2026-03-10T12:00:00.000Z');
+  });
+
+  it('AC1: allows a total below 10,000', () => {
+    send(5000);
+    send(4999.99);
+
+    assert.equal(service.listTransactions(alice).length, 2);
+    assert.equal(service.getBalance(alice, 'checking'), 20000.01);
+  });
+
+  it('AC2: allows a total of exactly 10,000', () => {
+    send(6000);
+    send(4000);
+
+    assert.equal(service.getBalance(alice, 'checking'), 20000);
+    assert.equal(service.getBalance(alice, 'savings'), 40000);
+  });
+
+  it('AC3: refuses a total of 10,000.01 and changes nothing', () => {
+    send(6000);
+
+    assertOverLimit(4000.01);
+  });
+
+  it('AC3: refuses a single transfer of 10,000.01', () => {
+    assertOverLimit(10000.01);
+  });
+
+  it('AC4: a refused transfer does not count towards the limit', () => {
+    send(6000);
+    assertOverLimit(5000);
+
+    send(4000);
+
+    assert.equal(service.listTransactions(alice).length, 2);
+  });
+
+  it('AC5: the total starts again from 0 at 00:00 UTC', () => {
+    clock = new Date('2026-03-10T23:59:59.999Z');
+    send(10000);
+    assertOverLimit(0.01);
+
+    clock = new Date('2026-03-11T00:00:00.000Z');
+    send(10000);
+
+    assert.equal(service.listTransactions(alice).length, 2);
+  });
+
+  it('AC5: uses the UTC date, not the date of a local offset', () => {
+    send(10000);
+
+    clock = new Date('2026-03-11T01:00:00.000+02:00');
+
+    assertOverLimit(0.01);
+  });
+
+  it('AC6: shares one limit across all of the user\'s accounts', () => {
+    send(4000, 'checking', 'savings');
+    send(6000, 'savings', 'holiday');
+
+    assertOverLimit(0.01, 'holiday', 'checking');
+  });
+
+  it('AC6: keeps a separate limit for each user', () => {
+    send(10000);
+
+    service.transfer(bob, {
+      sourceAccountId: 'bob-checking',
+      destinationAccountId: 'bob-savings',
+      amount: 10000,
+    });
+
+    assert.equal(service.getBalance(bob, 'bob-savings'), 40000);
+  });
+});

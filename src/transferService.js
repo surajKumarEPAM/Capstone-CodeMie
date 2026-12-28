@@ -4,6 +4,8 @@ const { randomUUID } = require('node:crypto');
 const { parseAmount, toCents } = require('./amount');
 const { TransferError } = require('./errors');
 
+const DAILY_LIMIT_CENTS = 1_000_000;
+
 function requireUser(session) {
   if (!session?.userId) {
     throw new TransferError('NOT_LOGGED_IN', 'You must be logged in');
@@ -11,7 +13,7 @@ function requireUser(session) {
   return session.userId;
 }
 
-function createTransferService(initialAccounts = []) {
+function createTransferService(initialAccounts = [], { now = () => new Date() } = {}) {
   const accounts = new Map();
   const transactions = [];
 
@@ -32,11 +34,19 @@ function createTransferService(initialAccounts = []) {
     return account;
   }
 
+  // Total of the user's completed transfers, from any account, on the UTC date of the timestamp.
+  function completedCentsOnDay(userId, timestamp) {
+    const day = timestamp.slice(0, 10);
+    return transactions
+      .filter((record) => record.userId === userId && record.timestamp.slice(0, 10) === day)
+      .reduce((total, record) => total + toCents(record.amount), 0);
+  }
+
   function getBalance(session, accountId) {
     return findOwnAccount(requireUser(session), accountId).balanceCents / 100;
   }
 
-  // Must stay synchronous: that keeps the balance check and the updates atomic.
+  // Must stay synchronous: that keeps the balance and limit checks and the updates atomic.
   function transfer(session, { sourceAccountId, destinationAccountId, amount } = {}) {
     const userId = requireUser(session);
     const source = findOwnAccount(userId, sourceAccountId);
@@ -53,10 +63,16 @@ function createTransferService(initialAccounts = []) {
       throw new TransferError('AMOUNT_TOO_LARGE', 'Amount is too large');
     }
 
+    // Read once, so the limit check and the record always fall on the same day.
+    const timestamp = now().toISOString();
+    if (completedCentsOnDay(userId, timestamp) + cents > DAILY_LIMIT_CENTS) {
+      throw new TransferError('DAILY_LIMIT_EXCEEDED', 'Daily transfer limit exceeded');
+    }
+
     // Built before the balances change, so a failure here leaves them untouched.
     const record = Object.freeze({
       referenceId: randomUUID(),
-      timestamp: new Date().toISOString(),
+      timestamp,
       userId,
       sourceAccountId,
       destinationAccountId,
