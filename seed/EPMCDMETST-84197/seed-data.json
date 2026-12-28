@@ -1,0 +1,45 @@
+{
+  "accounts": [
+    { "id": "demo-checking", "ownerId": "demo-user-1", "balance": 500 },
+    { "id": "demo-savings", "ownerId": "demo-user-1", "balance": 120.5 },
+    { "id": "demo-other", "ownerId": "demo-user-2", "balance": 75 }
+  ],
+  "cases": [
+    {
+      "name": "valid transfer between own accounts",
+      "session": { "userId": "demo-user-1" },
+      "request": { "sourceAccountId": "demo-checking", "destinationAccountId": "demo-savings", "amount": 25.5 },
+      "expected": { "success": true }
+    },
+    {
+      "name": "zero amount",
+      "session": { "userId": "demo-user-1" },
+      "request": { "sourceAccountId": "demo-checking", "destinationAccountId": "demo-savings", "amount": 0 },
+      "expected": { "success": false, "message": "Amount must be greater than 0" }
+    },
+    {
+      "name": "negative amount",
+      "session": { "userId": "demo-user-1" },
+      "request": { "sourceAccountId": "demo-checking", "destinationAccountId": "demo-savings", "amount": -10 },
+      "expected": { "success": false, "message": "Amount must be greater than 0" }
+    },
+    {
+      "name": "three decimal places",
+      "session": { "userId": "demo-user-1" },
+      "request": { "sourceAccountId": "demo-checking", "destinationAccountId": "demo-savings", "amount": 10.001 },
+      "expected": { "success": false, "message": "Amount must have at most two decimal places" }
+    },
+    {
+      "name": "source balance too low",
+      "session": { "userId": "demo-user-1" },
+      "request": { "sourceAccountId": "demo-savings", "destinationAccountId": "demo-checking", "amount": 1000 },
+      "expected": { "success": false, "message": "Insufficient funds" }
+    },
+    {
+      "name": "destination owned by another user",
+      "session": { "userId": "demo-user-1" },
+      "request": { "sourceAccountId": "demo-checking", "destinationAccountId": "demo-other", "amount": 5 },
+      "expected": { "success": false, "message": "Account not found" }
+    }
+  ]
+}
