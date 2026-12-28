@@ -1,0 +1,23 @@
+{
+  "session": { "userId": "demo-user" },
+  "now": "2026-03-10T12:00:00.000Z",
+  "accounts": [
+    { "id": "demo-checking", "ownerId": "demo-user", "balance": 20000 },
+    { "id": "demo-savings", "ownerId": "demo-user", "balance": 5000 },
+    { "id": "demo-holiday", "ownerId": "demo-user", "balance": 0 }
+  ],
+  "transfers": [
+    {
+      "request": { "sourceAccountId": "demo-checking", "destinationAccountId": "demo-savings", "amount": 6000 },
+      "expected": "completed"
+    },
+    {
+      "request": { "sourceAccountId": "demo-savings", "destinationAccountId": "demo-holiday", "amount": 4000.01 },
+      "expected": "Daily transfer limit exceeded"
+    },
+    {
+      "request": { "sourceAccountId": "demo-savings", "destinationAccountId": "demo-holiday", "amount": 4000 },
+      "expected": "completed"
+    }
+  ]
+}
